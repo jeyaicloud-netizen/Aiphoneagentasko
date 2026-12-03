@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Autonomous Phone Agent</string>
+    <string name="accessibility_service_description">Allows the AI Phone Agent to read non-sensitive UI elements, tap buttons, enter text, scroll, and automate tasks on your behalf. Banking, payment, and settings apps are strictly blocked locally.</string>
+</resources>
