@@ -51,9 +51,10 @@ public class TaskReceiver extends BroadcastReceiver {
             String target = intent.getStringExtra(EXTRA_TARGET);
             String payload = intent.getStringExtra(EXTRA_PAYLOAD);
             String desc = intent.getStringExtra(EXTRA_DESCRIPTION);
+            String simHint = intent.getStringExtra(AlarmScheduler.EXTRA_SIM_HINT);
 
             if (time24 != null && !time24.isEmpty()) {
-                AlarmScheduler.scheduleSingleTask(context, taskId, time24, action, target, payload, desc);
+                AlarmScheduler.scheduleSingleTask(context, taskId, time24, action, target, payload, desc, simHint);
             }
 
             if (!SecurePrefs.isAgentEnabled(context)) {
@@ -65,6 +66,7 @@ public class TaskReceiver extends BroadcastReceiver {
                     .putString(EXTRA_TARGET, target != null ? target : "")
                     .putString(EXTRA_PAYLOAD, payload != null ? payload : "")
                     .putString(EXTRA_DESCRIPTION, desc != null ? desc : "")
+                    .putString(AlarmScheduler.EXTRA_SIM_HINT, simHint != null ? simHint : "")
                     .build();
 
             OneTimeWorkRequest work = new OneTimeWorkRequest.Builder(TaskWorker.class)
@@ -91,6 +93,7 @@ public class TaskReceiver extends BroadcastReceiver {
             String target = getInputData().getString(EXTRA_TARGET);
             String payload = getInputData().getString(EXTRA_PAYLOAD);
             String desc = getInputData().getString(EXTRA_DESCRIPTION);
+            String simHint = getInputData().getString(AlarmScheduler.EXTRA_SIM_HINT);
 
             UniversalAgentService agent = UniversalAgentService.getInstance();
             if (agent == null) {
@@ -100,10 +103,10 @@ public class TaskReceiver extends BroadcastReceiver {
             new Handler(Looper.getMainLooper()).post(() -> {
                 switch (action != null ? action : "GOAL") {
                     case "CALL":
-                        agent.placePhoneCall(target);
+                        agent.placePhoneCall(target, simHint);
                         break;
                     case "SEND_SMS":
-                        agent.sendAutomatedSms(target, payload);
+                        agent.sendAutomatedSms(target, payload, simHint);
                         break;
                     case "OPEN_URL":
                         agent.openUrlInBrowser(target);

@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.ContactsContract;
 import android.provider.Settings;
+import android.telecom.TelecomManager;
 import android.telephony.SmsManager;
 import android.text.InputType;
 import android.util.DisplayMetrics;
@@ -323,12 +324,12 @@ public class UniversalAgentService extends AccessibilityService {
                 break;
 
             case "CALL":
-                placePhoneCall(action.target);
+                placePhoneCall(action.target, activeGoal);
                 stopGoal("Initiated phone call to " + action.target);
                 break;
 
             case "SEND_SMS":
-                sendAutomatedSms(action.target, action.text);
+                sendAutomatedSms(action.target, action.text, activeGoal);
                 stopGoal("Sent SMS to " + action.target);
                 break;
 
@@ -464,6 +465,10 @@ public class UniversalAgentService extends AccessibilityService {
     }
 
     public void placePhoneCall(String target) {
+        placePhoneCall(target, activeGoal);
+    }
+
+    public void placePhoneCall(String target, String simHint) {
         String number = resolvePhoneNumber(target);
         if (number == null || number.isEmpty()) {
             SecurePrefs.emitLog(this, "Could not resolve phone number for: " + target);
@@ -471,25 +476,42 @@ public class UniversalAgentService extends AccessibilityService {
         }
         boolean canCall = checkSelfPermission(android.Manifest.permission.CALL_PHONE)
                 == android.content.pm.PackageManager.PERMISSION_GRANTED;
-        Intent intent = new Intent(canCall ? Intent.ACTION_CALL : Intent.ACTION_DIAL,
-                Uri.parse("tel:" + Uri.encode(number)));
+        Uri telUri = Uri.parse("tel:" + Uri.encode(number));
+        SimSelectorHelper.SimChoice simChoice = SimSelectorHelper.resolveSimChoice(this, simHint, number);
+
+        if (canCall && SimSelectorHelper.tryPlaceDirectCall(this, telUri, simChoice)) {
+            SecurePrefs.emitLog(this, "Auto-called " + number + " via " + simChoice.label);
+            return;
+        }
+
+        Intent intent = new Intent(canCall ? Intent.ACTION_CALL : Intent.ACTION_DIAL, telUri);
+        if (canCall && simChoice.phoneAccountHandle != null) {
+            intent.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, simChoice.phoneAccountHandle);
+        }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(intent);
+        if (!simChoice.label.isEmpty()) {
+            SecurePrefs.emitLog(this, "Called " + number + " via " + simChoice.label);
+        }
     }
 
     public void sendAutomatedSms(String target, String message) {
+        sendAutomatedSms(target, message, activeGoal);
+    }
+
+    public void sendAutomatedSms(String target, String message, String simHint) {
         String number = resolvePhoneNumber(target);
         if (number == null || number.isEmpty() || message == null || message.trim().isEmpty()) {
             SecurePrefs.emitLog(this, "Cannot send SMS: invalid recipient or empty message.");
             return;
         }
-        SmsManager smsManager = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-                ? getSystemService(SmsManager.class)
-                : SmsManager.getDefault();
+        SimSelectorHelper.SimChoice simChoice = SimSelectorHelper.resolveSimChoice(this, simHint, number + " " + message);
+        SmsManager smsManager = SimSelectorHelper.getSmsManagerForChoice(this, simChoice);
         if (smsManager != null) {
             ArrayList<String> parts = smsManager.divideMessage(message.trim());
             smsManager.sendMultipartTextMessage(number, null, parts, null, null);
-            SecurePrefs.emitLog(this, "SMS sent to " + number);
+            String via = !simChoice.label.isEmpty() ? " via " + simChoice.label : "";
+            SecurePrefs.emitLog(this, "SMS sent to " + number + via);
         }
     }
 

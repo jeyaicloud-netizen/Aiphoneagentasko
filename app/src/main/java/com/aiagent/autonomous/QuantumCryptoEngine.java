@@ -19,7 +19,7 @@ public final class QuantumCryptoEngine {
     private static final Pattern USSD_PATTERN = Pattern.compile("(\\*[\\d*#]+#)");
     private static final Pattern PHONE_PATTERN = Pattern.compile("(\\+?\\d[\\d\\s()-]{5,}\\d)");
     private static final Pattern TRAILING_PROSE_PATTERN =
-            Pattern.compile("(?i)\\s+(?:and\\s+(?:tap|press|click|dial|send).*|at\\s+\\d{1,2}(?::\\d{2})?(?:\\s*(?:am|pm))?.*)$");
+            Pattern.compile("(?i)\\s+(?:(?:with|via|on|using|from)\\s+(?:sim\\s*[12]|safari(?:com)?|ethio(?:tel)?|etc)\\b.*|(?:sim\\s*[12]|safari(?:com)?|ethio(?:tel)?|etc)\\b.*|and\\s+(?:tap|press|click|dial|send).*|at\\s+\\d{1,2}(?::\\d{2})?(?:\\s*(?:am|pm))?.*)$");
     private static final Map<String, String> KNOWN_PACKAGES = new HashMap<>();
 
     static {
@@ -53,6 +53,7 @@ public final class QuantumCryptoEngine {
         public String action;
         public String target;
         public String text;
+        public String simHint = "";
     }
 
     public static PipelineResult executeUnifiedPipeline(String rawQuery) {
@@ -87,7 +88,7 @@ public final class QuantumCryptoEngine {
 
     /**
      * Extracts a clean USSD code (e.g. *704#), phone number, or contact name without
-     * sweeping trailing command prose such as "and tap dial at 1:16 pm" into tel: URIs.
+     * sweeping trailing command prose such as "and tap dial at 1:16 pm" or "using sim 1" into tel: URIs.
      */
     public static String extractDialOrUssdTarget(String raw) {
         if (raw == null) return "";
@@ -128,6 +129,7 @@ public final class QuantumCryptoEngine {
         }
         String trimmed = prompt.trim();
         String lower = trimmed.toLowerCase(Locale.US);
+        plan.simHint = SimSelectorHelper.detectSimHintFromText(trimmed);
 
         // 1. INSTALL / SEARCH_APP
         if (lower.startsWith("install ") || lower.startsWith("search app ") || trimmed.contains("ጫን")) {
@@ -152,6 +154,7 @@ public final class QuantumCryptoEngine {
             if (m.find()) {
                 String number = m.group(1).replaceAll("[\\s()-]", "");
                 String body = trimmed.substring(m.end()).trim();
+                body = body.replaceFirst("(?i)^(?:with|via|on|using|from)\\s+(?:sim\\s*[12]|safari(?:com)?|ethio(?:tel)?|etc)\\b\\s*", "").trim();
                 if (body.isEmpty()) {
                     body = trimmed.replace(m.group(1), "")
                             .replaceFirst("(?i)^send\\s*", "")

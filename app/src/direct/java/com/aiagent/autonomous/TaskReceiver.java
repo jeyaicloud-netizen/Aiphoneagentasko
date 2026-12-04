@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.ContactsContract;
 import android.provider.Settings;
+import android.telecom.TelecomManager;
 import android.telephony.SmsManager;
 
 import androidx.annotation.NonNull;
@@ -26,9 +27,9 @@ import androidx.work.WorkerParameters;
 import java.util.ArrayList;
 
 /**
- * Direct-flavor TaskReceiver: places phone calls (ACTION_CALL) and sends SMS (SmsManager)
- * automatically without AccessibilityService, falling back to Dialer/Composer if permissions
- * have not yet been granted by the user.
+ * Direct-flavor TaskReceiver: places phone calls (ACTION_CALL / TelecomManager.placeCall)
+ * and sends SMS (SmsManager) automatically with Dual-SIM carrier/slot selection (SIM 1 / SIM 2),
+ * falling back to Dialer/Composer if permissions have not yet been granted by the user.
  */
 public class TaskReceiver extends BroadcastReceiver {
 
@@ -67,9 +68,10 @@ public class TaskReceiver extends BroadcastReceiver {
             String target = intent.getStringExtra(EXTRA_TARGET);
             String payload = intent.getStringExtra(EXTRA_PAYLOAD);
             String desc = intent.getStringExtra(EXTRA_DESCRIPTION);
+            String simHint = intent.getStringExtra(AlarmScheduler.EXTRA_SIM_HINT);
 
             if (time24 != null && !time24.isEmpty()) {
-                AlarmScheduler.scheduleSingleTask(context, taskId, time24, action, target, payload, desc);
+                AlarmScheduler.scheduleSingleTask(context, taskId, time24, action, target, payload, desc, simHint);
             }
 
             if (!SecurePrefs.isAgentEnabled(context)) {
@@ -81,6 +83,7 @@ public class TaskReceiver extends BroadcastReceiver {
                     .putString(EXTRA_TARGET, target != null ? target : "")
                     .putString(EXTRA_PAYLOAD, payload != null ? payload : "")
                     .putString(EXTRA_DESCRIPTION, desc != null ? desc : "")
+                    .putString(AlarmScheduler.EXTRA_SIM_HINT, simHint != null ? simHint : "")
                     .build();
 
             OneTimeWorkRequest work = new OneTimeWorkRequest.Builder(TaskWorker.class)
@@ -96,6 +99,10 @@ public class TaskReceiver extends BroadcastReceiver {
     }
 
     public static void executeDirectAction(Context context, String action, String target, String payload) {
+        executeDirectAction(context, action, target, payload, "");
+    }
+
+    public static void executeDirectAction(Context context, String action, String target, String payload, String simHint) {
         String act = action != null ? action.toUpperCase() : "GOAL";
 
         switch (act) {
@@ -107,17 +114,30 @@ public class TaskReceiver extends BroadcastReceiver {
                 }
                 boolean hasCallPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE)
                         == PackageManager.PERMISSION_GRANTED;
-                Intent intent = new Intent(
-                        hasCallPerm ? Intent.ACTION_CALL : Intent.ACTION_DIAL,
-                        Uri.parse("tel:" + Uri.encode(number))
-                );
+                Uri telUri = Uri.parse("tel:" + Uri.encode(number));
+                SimSelectorHelper.SimChoice simChoice = SimSelectorHelper.resolveSimChoice(context, simHint, number);
+
+                if (hasCallPerm && SimSelectorHelper.tryPlaceDirectCall(context, telUri, simChoice)) {
+                    SecurePrefs.emitLog(context, "Auto-called " + number + " via " + simChoice.label);
+                    return;
+                }
+
+                Intent intent = new Intent(hasCallPerm ? Intent.ACTION_CALL : Intent.ACTION_DIAL, telUri);
+                if (hasCallPerm && simChoice.phoneAccountHandle != null) {
+                    intent.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, simChoice.phoneAccountHandle);
+                }
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 try {
                     context.startActivity(intent);
-                    SecurePrefs.emitLog(context,
-                            hasCallPerm
-                                    ? "Auto-called " + number + " (if Dual-SIM asks SIM 1/2, set a Default Calling SIM in phone Settings)"
-                                    : "Opened Dialer for " + number + " — tap Button 3 to grant Phone permission for Auto-Call.");
+                    if (!hasCallPerm) {
+                        SecurePrefs.emitLog(context,
+                                "Opened Dialer for " + number + " — tap Button 3 to grant Phone & Dual-SIM permissions.");
+                    } else if (!simChoice.label.isEmpty()) {
+                        SecurePrefs.emitLog(context, "Auto-called " + number + " via " + simChoice.label);
+                    } else {
+                        SecurePrefs.emitLog(context,
+                                "Auto-called " + number + " — select SIM 1 / SIM 2 above or grant Dual-SIM permission (Button 3).");
+                    }
                 } catch (Exception e) {
                     SecurePrefs.emitLog(context, "Call failed: " + e.getMessage());
                 }
@@ -131,17 +151,17 @@ public class TaskReceiver extends BroadcastReceiver {
                     SecurePrefs.emitLog(context, "Cannot send SMS: missing recipient number or message text.");
                     return;
                 }
+                SimSelectorHelper.SimChoice simChoice = SimSelectorHelper.resolveSimChoice(context, simHint, number + " " + body);
                 boolean hasSmsPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS)
                         == PackageManager.PERMISSION_GRANTED;
                 if (hasSmsPerm) {
                     try {
-                        SmsManager smsManager = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-                                ? context.getSystemService(SmsManager.class)
-                                : SmsManager.getDefault();
+                        SmsManager smsManager = SimSelectorHelper.getSmsManagerForChoice(context, simChoice);
                         if (smsManager != null) {
                             ArrayList<String> parts = smsManager.divideMessage(body);
                             smsManager.sendMultipartTextMessage(number, null, parts, null, null);
-                            SecurePrefs.emitLog(context, "Auto-sent SMS to " + number + ": " + body);
+                            String via = !simChoice.label.isEmpty() ? " via " + simChoice.label : "";
+                            SecurePrefs.emitLog(context, "Auto-sent SMS to " + number + via + ": " + body);
                             return;
                         }
                     } catch (Exception e) {
@@ -256,12 +276,13 @@ public class TaskReceiver extends BroadcastReceiver {
             String action = getInputData().getString(EXTRA_ACTION);
             String target = getInputData().getString(EXTRA_TARGET);
             String payload = getInputData().getString(EXTRA_PAYLOAD);
+            String simHint = getInputData().getString(AlarmScheduler.EXTRA_SIM_HINT);
 
             if ("SEND_SMS".equalsIgnoreCase(action)) {
-                executeDirectAction(context, action, target, payload);
+                executeDirectAction(context, action, target, payload, simHint);
             } else {
                 new Handler(Looper.getMainLooper()).post(() ->
-                        executeDirectAction(context, action, target, payload));
+                        executeDirectAction(context, action, target, payload, simHint));
             }
 
             return Result.success();

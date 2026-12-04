@@ -17,6 +17,8 @@ import java.util.Locale;
 
 public class AlarmScheduler {
 
+    public static final String EXTRA_SIM_HINT = "task_sim_hint";
+
     public static void parseAndScheduleFromPrompt(
             Context context,
             String naturalLanguageSchedule,
@@ -34,19 +36,22 @@ public class AlarmScheduler {
                 GeminiAgentController controller = new GeminiAgentController();
                 List<GeminiAgentController.ScheduledTask> tasks =
                         controller.parseSchedule(apiKey, naturalLanguageSchedule, now24);
+                String promptSimHint = SimSelectorHelper.detectSimHintFromText(naturalLanguageSchedule);
 
                 JSONArray savedArray = new JSONArray();
                 for (int i = 0; i < tasks.size(); i++) {
                     GeminiAgentController.ScheduledTask task = tasks.get(i);
+                    String simHint = SimSelectorHelper.detectSimHintFromText(task.description, task.target, promptSimHint);
                     JSONObject obj = new JSONObject()
                             .put("id", 5000 + i)
                             .put("time24", task.time24)
                             .put("action", task.action)
                             .put("target", task.target)
                             .put("payload", task.payload)
-                            .put("description", task.description);
+                            .put("description", task.description)
+                            .put("simHint", simHint);
                     savedArray.put(obj);
-                    scheduleSingleTask(context, 5000 + i, task.time24, task.action, task.target, task.payload, task.description);
+                    scheduleSingleTask(context, 5000 + i, task.time24, task.action, task.target, task.payload, task.description, simHint);
                 }
 
                 SecurePrefs.saveSchedulePrompt(context, naturalLanguageSchedule);
@@ -70,7 +75,8 @@ public class AlarmScheduler {
                         obj.optString("action"),
                         obj.optString("target"),
                         obj.optString("payload"),
-                        obj.optString("description")
+                        obj.optString("description"),
+                        obj.optString("simHint", "")
                 );
             }
         } catch (Exception ignored) {
@@ -85,6 +91,18 @@ public class AlarmScheduler {
             String target,
             String payload,
             String description) {
+        scheduleSingleTask(context, requestCode, time24, action, target, payload, description, "");
+    }
+
+    public static void scheduleSingleTask(
+            Context context,
+            int requestCode,
+            String time24,
+            String action,
+            String target,
+            String payload,
+            String description,
+            String simHint) {
 
         String[] parts = time24.split(":");
         if (parts.length != 2) return;
@@ -113,6 +131,7 @@ public class AlarmScheduler {
         intent.putExtra(TaskReceiver.EXTRA_TARGET, target);
         intent.putExtra(TaskReceiver.EXTRA_PAYLOAD, payload);
         intent.putExtra(TaskReceiver.EXTRA_DESCRIPTION, description);
+        intent.putExtra(EXTRA_SIM_HINT, simHint != null ? simHint : "");
 
         PendingIntent pendingIntent = PendingIntent.getBroadcast(
                 context,

@@ -17,6 +17,7 @@ public final class SecurePrefs {
     private static final String KEY_AGENT_ENABLED = "agent_enabled";
     private static final String KEY_SAVED_SCHEDULE = "saved_schedule_prompt";
     private static final String KEY_SCHEDULED_TASKS_JSON = "scheduled_tasks_json";
+    private static final String KEY_PREFERRED_SIM_SLOT = "preferred_sim_slot";
 
     private SecurePrefs() {}
 
@@ -68,6 +69,30 @@ public final class SecurePrefs {
 
     public static String getScheduledTasksJson(Context context) {
         return getPrefs(context).getString(KEY_SCHEDULED_TASKS_JSON, "[]");
+    }
+
+    public static void setPreferredSimSlot(Context context, int slot) {
+        getPrefs(context).edit().putInt(KEY_PREFERRED_SIM_SLOT, slot).apply();
+    }
+
+    public static int getPreferredSimSlot(Context context) {
+        return getPrefs(context).getInt(KEY_PREFERRED_SIM_SLOT, SimSelectorHelper.SIM_AUTO);
+    }
+
+    public static void setShellBridgeActive(Context context, boolean active) {
+        getPrefs(context).edit().putBoolean("shell_bridge_active", active).apply();
+    }
+
+    public static boolean isShellBridgeActive(Context context) {
+        return getPrefs(context).getBoolean("shell_bridge_active", false);
+    }
+
+    public static void setAwaitingDevOptionsSetup(Context context, boolean awaiting) {
+        getPrefs(context).edit().putBoolean("awaiting_dev_options_setup", awaiting).apply();
+    }
+
+    public static boolean isAwaitingDevOptionsSetup(Context context) {
+        return getPrefs(context).getBoolean("awaiting_dev_options_setup", false);
     }
 
     public static void emitLog(Context context, String message) {

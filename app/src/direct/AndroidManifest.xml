@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Auto Call + Auto Send SMS + Contacts only (No AccessibilityService, No RECEIVE_SMS, No READ_SMS) -->
+    <!-- Auto Call + Contacts + Dual-SIM Selection + Built-in Wireless Shell Bridge (SMS handled via Intent Composer) -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
-    <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
@@ -14,4 +16,10 @@
             <data android:scheme="tel" />
         </intent>
     </queries>
+
+    <application>
+        <receiver
+            android:name=".WirelessPairingReceiver"
+            android:exported="false" />
+    </application>
 </manifest>

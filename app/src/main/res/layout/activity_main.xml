@@ -137,6 +137,56 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:text="Autonomous Agent &amp; SMS Auto-Reply Enabled" />
+
+                <LinearLayout
+                    android:id="@+id/layoutSimSelector"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tvSimSelectorLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Dual-SIM Auto Select (Call &amp; SMS)"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textStyle="bold" />
+
+                    <RadioGroup
+                        android:id="@+id/rgSimPreference"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:orientation="horizontal">
+
+                        <RadioButton
+                            android:id="@+id/rbSimAuto"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:checked="true"
+                            android:text="Auto"
+                            android:textSize="12sp" />
+
+                        <RadioButton
+                            android:id="@+id/rbSim1"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="SIM 1"
+                            android:textSize="12sp" />
+
+                        <RadioButton
+                            android:id="@+id/rbSim2"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="SIM 2"
+                            android:textSize="12sp" />
+                    </RadioGroup>
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -182,6 +232,72 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="3. Grant SMS, Call, Contacts &amp; Alarm Permissions" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnShellBridge"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="4. Activate Built-in Shell Bridge (Auto-Unlock)"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardDevSetupGuide"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:visibility="gone"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="2dp"
+            app:strokeColor="?attr/colorPrimary"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:id="@+id/tvDevGuideTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Developer Options Guide (Step 1 of 2)"
+                    android:textColor="?attr/colorPrimary"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvDevGuideBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="• Tecno HiOS: My Phone -> tap 'Build number' 7 times\n• Samsung One UI: About phone -> Software information -> tap 'Build number' 7 times\n• Once enabled, return here to pair Wireless Debugging."
+                    android:textAppearance="?attr/textAppearanceBodySmall" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnOpenAboutPhoneGuide"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:text="Open About Phone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnDismissDevGuide"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Hide" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
