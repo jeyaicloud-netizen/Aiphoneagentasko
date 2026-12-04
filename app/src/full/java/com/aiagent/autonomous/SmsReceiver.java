@@ -91,13 +91,13 @@ public class SmsReceiver extends BroadcastReceiver {
                     String rawBody = entry.getValue().toString();
 
                     if (isSensitiveOrBlacklistedSms(sender, rawBody)) {
-                        broadcastLog(appContext, "PRIVACY GUARD: Blocked sensitive SMS from " + sender + " locally.");
+                        SecurePrefs.emitLog(appContext, "PRIVACY GUARD: Blocked sensitive SMS from " + sender + " locally.");
                         continue;
                     }
 
                     String sanitizedBody = OTP_PIN_PATTERN.matcher(rawBody).replaceAll("[REDACTED_OTP]");
                     if (!sanitizedBody.equals(rawBody)) {
-                        broadcastLog(appContext, "PRIVACY GUARD: Redacted numeric code in SMS from " + sender + ".");
+                        SecurePrefs.emitLog(appContext, "PRIVACY GUARD: Redacted numeric code in SMS from " + sender + ".");
                     }
 
                     GeminiAgentController.SmsDecision decision =
@@ -106,7 +106,7 @@ public class SmsReceiver extends BroadcastReceiver {
                     if (decision.shouldReply && !decision.replyMessage.isEmpty()
                             && isStandardPhoneNumber(sender)) {
                         sendReplySms(appContext, sender, decision.replyMessage);
-                        broadcastLog(appContext, "Auto-replied to " + sender + ": " + decision.replyMessage);
+                        SecurePrefs.emitLog(appContext, "Auto-replied to " + sender + ": " + decision.replyMessage);
                     }
 
                     if (!decision.urlToVerify.isEmpty()) {
@@ -118,7 +118,7 @@ public class SmsReceiver extends BroadcastReceiver {
                     }
                 }
             } catch (Exception e) {
-                broadcastLog(appContext, "SMS Agent error: " + e.getMessage());
+                SecurePrefs.emitLog(appContext, "SMS Agent error: " + e.getMessage());
             } finally {
                 pendingResult.finish();
             }
@@ -151,12 +151,5 @@ public class SmsReceiver extends BroadcastReceiver {
             ArrayList<String> parts = smsManager.divideMessage(message);
             smsManager.sendMultipartTextMessage(destination, null, parts, null, null);
         }
-    }
-
-    private void broadcastLog(Context context, String msg) {
-        Intent logIntent = new Intent(UniversalAgentService.ACTION_AGENT_LOG);
-        logIntent.setPackage(context.getPackageName());
-        logIntent.putExtra(UniversalAgentService.EXTRA_LOG_MESSAGE, msg);
-        context.sendBroadcast(logIntent);
     }
 }

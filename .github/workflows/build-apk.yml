@@ -1,4 +1,4 @@
-name: Build Android Debug APK
+name: Build Android Debug APKs
 
 on:
   push:
@@ -32,24 +32,39 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Build Debug APK
+      - name: Build Standard, Direct and Full Debug APKs
         run: |
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
-            ./gradlew assembleDebug
+            ./gradlew assembleStandardDebug assembleDirectDebug assembleFullDebug
           else
-            gradle assembleDebug
+            gradle assembleStandardDebug assembleDirectDebug assembleFullDebug
           fi
 
-      - name: Upload APK Artifact
+      - name: Upload Standard APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: autonomous-agent-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: autonomous-agent-standard-apk
+          path: app/build/outputs/apk/standard/debug/app-standard-debug.apk
 
-      - name: Publish APK to GitHub Releases
+      - name: Upload Direct Auto-Call-SMS APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: autonomous-agent-direct-apk
+          path: app/build/outputs/apk/direct/debug/app-direct-debug.apk
+
+      - name: Upload Full APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: autonomous-agent-full-apk
+          path: app/build/outputs/apk/full/debug/app-full-debug.apk
+
+      - name: Publish All 3 APKs to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Autonomous Phone Agent v1.0.${{ github.run_number }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: v1.2.${{ github.run_number }}
+          name: Autonomous Phone Agent v1.2.${{ github.run_number }}
+          files: |
+            app/build/outputs/apk/standard/debug/app-standard-debug.apk
+            app/build/outputs/apk/direct/debug/app-direct-debug.apk
+            app/build/outputs/apk/full/debug/app-full-debug.apk

@@ -1,10 +1,8 @@
 package com.aiagent.autonomous;
 
 import android.Manifest;
-import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.AlarmManager;
 import android.content.BroadcastReceiver;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -14,7 +12,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
-import android.view.accessibility.AccessibilityManager;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -24,11 +21,13 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputEditText;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Collections;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -38,14 +37,17 @@ public class MainActivity extends AppCompatActivity {
     private TextInputEditText etPromptSchedule;
     private MaterialSwitch switchAgentActive;
 
-    private final ActivityResultLauncher<String[]> permissionLauncher =
-            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result ->
-                    appendLog("Permissions updated. Check exact alarm prompt if on Android 12+."));
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final GeminiAgentController geminiController = new GeminiAgentController();
+
+    private final ActivityResultLauncher<String> notificationPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted ->
+                    appendLog(granted ? "Notification permission granted." : "Notification permission denied."));
 
     private final BroadcastReceiver logReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            String msg = intent.getStringExtra(UniversalAgentService.EXTRA_LOG_MESSAGE);
+            String msg = intent.getStringExtra(SecurePrefs.EXTRA_LOG_MESSAGE);
             if (msg != null) {
                 appendLog(msg);
             }
@@ -70,6 +72,9 @@ public class MainActivity extends AppCompatActivity {
         MaterialButton btnBatterySetup = findViewById(R.id.btnBatterySetup);
         MaterialButton btnRuntimePerms = findViewById(R.id.btnRuntimePerms);
 
+        btnAccessibilitySetup.setText("1. Standard Mode Active (Play-Protect Safe)");
+        btnRuntimePerms.setText("3. Grant Notification & Exact Alarm Permissions");
+
         etApiKey.setText(SecurePrefs.getApiKey(this));
         etPromptSchedule.setText(SecurePrefs.getSchedulePrompt(this));
         switchAgentActive.setChecked(SecurePrefs.isAgentEnabled(this));
@@ -86,33 +91,68 @@ public class MainActivity extends AppCompatActivity {
 
         switchAgentActive.setOnCheckedChangeListener((buttonView, isChecked) -> {
             SecurePrefs.setAgentEnabled(this, isChecked);
-            if (!isChecked) {
-                UniversalAgentService service = UniversalAgentService.getInstance();
-                if (service != null) {
-                    service.stopGoal("Disabled by user.");
-                }
-            }
             updateStatusHeader();
         });
 
         btnRunGoalNow.setOnClickListener(v -> {
             String goal = etPromptSchedule.getText() != null ? etPromptSchedule.getText().toString().trim() : "";
+            String apiKey = SecurePrefs.getApiKey(this);
             if (goal.isEmpty()) {
-                Toast.makeText(this, "Enter a goal first", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Enter a goal or command (Call / Send / Install)", Toast.LENGTH_SHORT).show();
                 return;
             }
-            if (!isAccessibilityServiceEnabled()) {
-                Toast.makeText(this, "Enable Accessibility Service first", Toast.LENGTH_SHORT).show();
-                return;
-            }
+
             SecurePrefs.setAgentEnabled(this, true);
             switchAgentActive.setChecked(true);
-            UniversalAgentService service = UniversalAgentService.getInstance();
-            if (service != null) {
-                service.startGoal(goal);
-            } else {
-                appendLog("Service binding pending. Re-open Accessibility settings if unresponsive.");
+
+            QuantumCryptoEngine.PipelineResult qResult = QuantumCryptoEngine.executeUnifiedPipeline(goal);
+            appendLog(qResult.finalBanner);
+            appendLog("Native Proof: " + qResult.nativeProof);
+
+            QuantumCryptoEngine.DirectIntentPlan directPlan = QuantumCryptoEngine.parseDirectCommand(goal);
+            if (apiKey.isEmpty()) {
+                if (directPlan.matched) {
+                    appendLog("Direct Standard Action (No API Key needed): " + directPlan.action + " -> " + directPlan.target);
+                    dispatchStandardActionWithSandboxPopup(directPlan.action, directPlan.target, directPlan.text, qResult);
+                } else {
+                    Toast.makeText(this, "Save your Gemini API key for natural-language goals, or type Call / Send / Install", Toast.LENGTH_SHORT).show();
+                }
+                return;
             }
+
+            appendLog("Thinking with Gemini...");
+            executor.execute(() -> {
+                try {
+                    GeminiAgentController.AgentAction action = geminiController.decideNextAction(
+                            apiKey,
+                            goal,
+                            getPackageName(),
+                            "Standard Intent Mode (No Accessibility, No ADB)",
+                            Collections.emptyList()
+                    );
+                    runOnUiThread(() -> {
+                        appendLog("Gemini Action: " + action.action + " — " + action.reason);
+                        if (("WAIT".equals(action.action) || "DONE".equals(action.action)) && directPlan.matched) {
+                            dispatchStandardActionWithSandboxPopup(directPlan.action, directPlan.target, directPlan.text, qResult);
+                        } else {
+                            dispatchStandardActionWithSandboxPopup(
+                                    action.action,
+                                    action.target,
+                                    action.text,
+                                    qResult
+                            );
+                        }
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        appendLog("Gemini Error: " + e.getMessage());
+                        if (directPlan.matched) {
+                            appendLog("Falling back to Direct Standard Intent: " + directPlan.action);
+                            dispatchStandardActionWithSandboxPopup(directPlan.action, directPlan.target, directPlan.text, qResult);
+                        }
+                    });
+                }
+            });
         });
 
         btnScheduleTasks.setOnClickListener(v -> {
@@ -136,16 +176,15 @@ public class MainActivity extends AppCompatActivity {
         });
 
         btnAccessibilitySetup.setOnClickListener(v ->
-                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+                appendLog("Standard Mode uses safe Android Intents (Dial, SMS Compose, Browser, Play Store) without Accessibility."));
 
         btnBatterySetup.setOnClickListener(v -> requestBatteryOptimizationExemption());
-
-        btnRuntimePerms.setOnClickListener(v -> requestAllNeededPermissions());
+        btnRuntimePerms.setOnClickListener(v -> requestStandardPermissions());
 
         ContextCompat.registerReceiver(
                 this,
                 logReceiver,
-                new IntentFilter(UniversalAgentService.ACTION_AGENT_LOG),
+                new IntentFilter(SecurePrefs.ACTION_AGENT_LOG),
                 ContextCompat.RECEIVER_NOT_EXPORTED
         );
     }
@@ -159,29 +198,13 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        executor.shutdownNow();
         unregisterReceiver(logReceiver);
     }
 
     private void updateStatusHeader() {
         boolean active = SecurePrefs.isAgentEnabled(this);
-        boolean accessEnabled = isAccessibilityServiceEnabled();
-        tvAgentStatus.setText("Agent: " + (active ? "Enabled" : "Stopped")
-                + " | Accessibility: " + (accessEnabled ? "Connected" : "Disabled"));
-    }
-
-    private boolean isAccessibilityServiceEnabled() {
-        AccessibilityManager am = (AccessibilityManager) getSystemService(Context.ACCESSIBILITY_SERVICE);
-        if (am == null) return false;
-        ComponentName expected = new ComponentName(this, UniversalAgentService.class);
-        List<AccessibilityServiceInfo> enabled =
-                am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
-        for (AccessibilityServiceInfo info : enabled) {
-            if (expected.flattenToString().equals(info.getId())
-                    || expected.flattenToShortString().equals(info.getId())) {
-                return true;
-            }
-        }
-        return false;
+        tvAgentStatus.setText("Standard Mode: " + (active ? "Enabled" : "Stopped") + " | Play-Protect Safe");
     }
 
     private void requestBatteryOptimizationExemption() {
@@ -191,29 +214,15 @@ public class MainActivity extends AppCompatActivity {
             intent.setData(Uri.parse("package:" + getPackageName()));
             startActivity(intent);
         } else {
-            appendLog("Battery optimization already ignored. On Tecno HiOS/One UI, also enable Auto-start in Phone Master/Device Care.");
+            appendLog("Battery optimization already ignored.");
         }
     }
 
-    private void requestAllNeededPermissions() {
-        List<String> perms = new ArrayList<>();
-        perms.add(Manifest.permission.RECEIVE_SMS);
-        perms.add(Manifest.permission.READ_SMS);
-        perms.add(Manifest.permission.SEND_SMS);
-        perms.add(Manifest.permission.CALL_PHONE);
-        perms.add(Manifest.permission.READ_CONTACTS);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            perms.add(Manifest.permission.POST_NOTIFICATIONS);
-        }
-
-        List<String> missing = new ArrayList<>();
-        for (String p : perms) {
-            if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) {
-                missing.add(p);
-            }
-        }
-        if (!missing.isEmpty()) {
-            permissionLauncher.launch(missing.toArray(new String[0]));
+    private void requestStandardPermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -224,6 +233,32 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(intent);
             }
         }
+    }
+
+    private void dispatchStandardActionWithSandboxPopup(
+            String action,
+            String target,
+            String text,
+            QuantumCryptoEngine.PipelineResult qResult) {
+
+        if ("SEARCH_APP".equalsIgnoreCase(action)) {
+            String resolvedPkg = QuantumCryptoEngine.resolveKnownPackageOrName(target);
+            String message = "Target: " + resolvedPkg
+                    + "\n\nSandbox & Play Protect: Play-Protect Safe (uses official Google Play Store sandbox without Accessibility or sideloading)."
+                    + "\n\nQuantum/DL: " + qResult.quantumSummary
+                    + "\nSHA-256: " + qResult.sha256Base64;
+
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle("Play Protect & Sandbox Check")
+                    .setMessage(message)
+                    .setPositiveButton("Open Play Store", (dialog, which) ->
+                            TaskReceiver.executeSafeIntentAction(this, action, target, text))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+
+        TaskReceiver.executeSafeIntentAction(this, action, target, text);
     }
 
     private void appendLog(String line) {

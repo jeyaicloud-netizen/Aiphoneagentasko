@@ -1,12 +1,16 @@
 package com.aiagent.autonomous;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 
 import androidx.security.crypto.EncryptedSharedPreferences;
 import androidx.security.crypto.MasterKey;
 
 public final class SecurePrefs {
+
+    public static final String ACTION_AGENT_LOG = "com.aiagent.autonomous.ACTION_AGENT_LOG";
+    public static final String EXTRA_LOG_MESSAGE = "log_message";
 
     private static final String PREF_FILE = "autonomous_agent_secure_prefs";
     private static final String KEY_API_KEY = "gemini_api_key";
@@ -64,5 +68,12 @@ public final class SecurePrefs {
 
     public static String getScheduledTasksJson(Context context) {
         return getPrefs(context).getString(KEY_SCHEDULED_TASKS_JSON, "[]");
+    }
+
+    public static void emitLog(Context context, String message) {
+        Intent logIntent = new Intent(ACTION_AGENT_LOG);
+        logIntent.setPackage(context.getPackageName());
+        logIntent.putExtra(EXTRA_LOG_MESSAGE, message);
+        context.sendBroadcast(logIntent);
     }
 }

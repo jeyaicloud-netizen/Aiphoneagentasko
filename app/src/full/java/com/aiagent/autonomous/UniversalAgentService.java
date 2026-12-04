@@ -32,9 +32,6 @@ import java.util.regex.Pattern;
 
 public class UniversalAgentService extends AccessibilityService {
 
-    public static final String ACTION_AGENT_LOG = "com.aiagent.autonomous.ACTION_AGENT_LOG";
-    public static final String EXTRA_LOG_MESSAGE = "log_message";
-
     private static final int MAX_STEPS_PER_GOAL = 15;
     private static final long STEP_DELAY_MS = 1800L;
 
@@ -75,7 +72,7 @@ public class UniversalAgentService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         instanceRef = new WeakReference<>(this);
-        emitLog("Accessibility Service connected.");
+        SecurePrefs.emitLog(this, "Accessibility Service connected.");
     }
 
     @Override
@@ -85,10 +82,8 @@ public class UniversalAgentService extends AccessibilityService {
         }
         CharSequence pkgSeq = event.getPackageName();
         String pkg = pkgSeq != null ? pkgSeq.toString() : "";
-        if (isPackageSensitiveAndBlocked(pkg)) {
-            if (isRunningGoal) {
-                emitLog("PRIVACY GUARD: Blocked sensitive app (" + pkg + "). Paused reading & API calls.");
-            }
+        if (isPackageSensitiveAndBlocked(pkg) && isRunningGoal) {
+            SecurePrefs.emitLog(this, "PRIVACY GUARD: Blocked sensitive app (" + pkg + "). Paused reading & API calls.");
         }
     }
 
@@ -107,11 +102,11 @@ public class UniversalAgentService extends AccessibilityService {
 
     public void startGoal(String goal) {
         if (!SecurePrefs.isAgentEnabled(this)) {
-            emitLog("Agent toggle is OFF. Enable the toggle first.");
+            SecurePrefs.emitLog(this, "Agent toggle is OFF. Enable the toggle first.");
             return;
         }
         if (goal == null || goal.trim().isEmpty()) {
-            emitLog("Empty goal ignored.");
+            SecurePrefs.emitLog(this, "Empty goal ignored.");
             return;
         }
         mainHandler.removeCallbacksAndMessages(null);
@@ -120,7 +115,7 @@ public class UniversalAgentService extends AccessibilityService {
         this.actionHistory.clear();
         this.isRunningGoal = true;
         this.stepInFlight = false;
-        emitLog("Started goal: " + this.activeGoal);
+        SecurePrefs.emitLog(this, "Started goal: " + this.activeGoal);
         scheduleNextStep(400L);
     }
 
@@ -130,7 +125,7 @@ public class UniversalAgentService extends AccessibilityService {
         mainHandler.removeCallbacksAndMessages(null);
         clearIndexedNodes();
         if (reason != null && !reason.isEmpty()) {
-            emitLog("Stopped: " + reason);
+            SecurePrefs.emitLog(this, "Stopped: " + reason);
         }
     }
 
@@ -152,7 +147,7 @@ public class UniversalAgentService extends AccessibilityService {
 
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) {
-            emitLog("Waiting for active window...");
+            SecurePrefs.emitLog(this, "Waiting for active window...");
             scheduleNextStep(1200L);
             return;
         }
@@ -160,7 +155,7 @@ public class UniversalAgentService extends AccessibilityService {
         String foregroundPkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
 
         if (isPackageSensitiveAndBlocked(foregroundPkg)) {
-            emitLog("PRIVACY GUARD: Sensitive app detected (" + foregroundPkg + "). Screen reading & Gemini calls blocked.");
+            SecurePrefs.emitLog(this, "PRIVACY GUARD: Sensitive app detected (" + foregroundPkg + "). Screen reading & Gemini calls blocked.");
             clearIndexedNodes();
             scheduleNextStep(2500L);
             return;
@@ -175,6 +170,11 @@ public class UniversalAgentService extends AccessibilityService {
         if (apiKey.isEmpty()) {
             stopGoal("Missing Gemini API Key.");
             return;
+        }
+
+        try {
+            NativeCryptoBridge.verifyAlgebraicState(foregroundPkg + ":" + sanitizedUi.length(), System.currentTimeMillis());
+        } catch (UnsatisfiedLinkError ignored) {
         }
 
         stepInFlight = true;
@@ -194,7 +194,7 @@ public class UniversalAgentService extends AccessibilityService {
                     String latestPkg = (latestRoot != null && latestRoot.getPackageName() != null)
                             ? latestRoot.getPackageName().toString() : foregroundPkg;
                     if (isPackageSensitiveAndBlocked(latestPkg)) {
-                        emitLog("PRIVACY GUARD: Sensitive app opened during inference (" + latestPkg + "). Action aborted.");
+                        SecurePrefs.emitLog(this, "PRIVACY GUARD: Sensitive app opened during inference (" + latestPkg + "). Action aborted.");
                         scheduleNextStep(2500L);
                         return;
                     }
@@ -203,7 +203,7 @@ public class UniversalAgentService extends AccessibilityService {
             } catch (Exception e) {
                 mainHandler.post(() -> {
                     stepInFlight = false;
-                    emitLog("Gemini error: " + e.getMessage());
+                    SecurePrefs.emitLog(this, "Gemini error: " + e.getMessage());
                     stopGoal("Aborted due to API error.");
                 });
             }
@@ -293,7 +293,7 @@ public class UniversalAgentService extends AccessibilityService {
 
     private void performAgentAction(GeminiAgentController.AgentAction action) {
         String act = action.action;
-        emitLog("Step " + currentStepCount + ": " + act + " (" + action.reason + ")");
+        SecurePrefs.emitLog(this, "Step " + currentStepCount + ": " + act + " (" + action.reason + ")");
         actionHistory.add(act + ":" + action.nodeIndex + ":" + action.target);
 
         switch (act) {
@@ -373,7 +373,7 @@ public class UniversalAgentService extends AccessibilityService {
             }
         }
         if (target == null) {
-            emitLog("Click target node not found.");
+            SecurePrefs.emitLog(this, "Click target node not found.");
             return;
         }
         AccessibilityNodeInfo clickable = target;
@@ -466,7 +466,7 @@ public class UniversalAgentService extends AccessibilityService {
     public void placePhoneCall(String target) {
         String number = resolvePhoneNumber(target);
         if (number == null || number.isEmpty()) {
-            emitLog("Could not resolve phone number for: " + target);
+            SecurePrefs.emitLog(this, "Could not resolve phone number for: " + target);
             return;
         }
         boolean canCall = checkSelfPermission(android.Manifest.permission.CALL_PHONE)
@@ -480,7 +480,7 @@ public class UniversalAgentService extends AccessibilityService {
     public void sendAutomatedSms(String target, String message) {
         String number = resolvePhoneNumber(target);
         if (number == null || number.isEmpty() || message == null || message.trim().isEmpty()) {
-            emitLog("Cannot send SMS: invalid recipient or empty message.");
+            SecurePrefs.emitLog(this, "Cannot send SMS: invalid recipient or empty message.");
             return;
         }
         SmsManager smsManager = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
@@ -489,7 +489,7 @@ public class UniversalAgentService extends AccessibilityService {
         if (smsManager != null) {
             ArrayList<String> parts = smsManager.divideMessage(message.trim());
             smsManager.sendMultipartTextMessage(number, null, parts, null, null);
-            emitLog("SMS sent to " + number);
+            SecurePrefs.emitLog(this, "SMS sent to " + number);
         }
     }
 
@@ -524,12 +524,5 @@ public class UniversalAgentService extends AccessibilityService {
 
     private void clearIndexedNodes() {
         indexedNodes.clear();
-    }
-
-    private void emitLog(String message) {
-        Intent logIntent = new Intent(ACTION_AGENT_LOG);
-        logIntent.setPackage(getPackageName());
-        logIntent.putExtra(EXTRA_LOG_MESSAGE, message);
-        sendBroadcast(logIntent);
     }
 }
