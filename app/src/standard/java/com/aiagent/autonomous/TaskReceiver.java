@@ -86,14 +86,19 @@ public class TaskReceiver extends BroadcastReceiver {
         String act = action != null ? action.toUpperCase() : "GOAL";
 
         switch (act) {
-            case "CALL":
-                launch = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(target != null ? target.trim() : "")));
+            case "CALL": {
+                String cleanTarget = QuantumCryptoEngine.extractDialOrUssdTarget(target);
+                launch = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(cleanTarget)));
+                SecurePrefs.emitLog(context, "Standard Mode opened Dialer for " + cleanTarget + " (install Direct Mode for auto-call).");
                 break;
+            }
 
-            case "SEND_SMS":
-                launch = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(target != null ? target.trim() : "")));
+            case "SEND_SMS": {
+                String cleanTarget = QuantumCryptoEngine.extractDialOrUssdTarget(target);
+                launch = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(cleanTarget)));
                 launch.putExtra("sms_body", payload != null ? payload : "");
                 break;
+            }
 
             case "OPEN_URL": {
                 String cleanUrl = target != null ? target.trim() : "";
@@ -129,7 +134,9 @@ public class TaskReceiver extends BroadcastReceiver {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try {
                 context.startActivity(launch);
-                SecurePrefs.emitLog(context, "Executed standard action: " + act + " -> " + target);
+                if (!"CALL".equals(act)) {
+                    SecurePrefs.emitLog(context, "Executed standard action: " + act + " -> " + target);
+                }
             } catch (Exception e) {
                 if ("SEARCH_APP".equals(act)) {
                     String resolved = QuantumCryptoEngine.resolveKnownPackageOrName(target);

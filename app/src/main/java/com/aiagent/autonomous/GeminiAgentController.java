@@ -71,7 +71,7 @@ public class GeminiAgentController {
                 "1) To install an app, use SEARCH_APP with target=app name if Play Store is not open yet; once in Play Store, use CLICK on the app card and then CLICK on 'Install'. " +
                 "2) For CLICK or TYPE, provide the exact integer nodeIndex from the screen list. For TYPE, also put the text to enter in 'text'. " +
                 "3) Use OPEN_URL with target=https://... when asked to open or verify a webpage. " +
-                "4) Use CALL with target=contact name or number, or SEND_SMS with target=contact/number and text=message body. " +
+                "4) Use CALL with target=contact name, phone number, or USSD code (e.g. *704#), or SEND_SMS with target=contact/number and text=message body. NEVER include times or extra words like 'and tap dial' or 'at 1:16 pm' inside target! " +
                 "5) Use TOGGLE_DATA with target='internet' if the user asks to enable mobile data/internet. " +
                 "6) Use DONE once the goal is completed or verified.";
 
@@ -109,6 +109,7 @@ public class GeminiAgentController {
         String systemPrompt =
                 "Extract scheduled Android tasks from the user's natural language schedule. " +
                 "Return strict JSON matching the schema. Convert all times to 24-hour HH:mm format. " +
+                "For CALL and SEND_SMS, put ONLY the pure phone number, USSD code (like *704#), or contact name in 'target' (never times or instructions). " +
                 "Allowed action values: CALL, SEND_SMS, OPEN_URL, SEARCH_APP, TOGGLE_DATA, GOAL.";
 
         String userPrompt = "Current local time (24h): " + currentTime24 + "\nSchedule text:\n" + naturalLanguageSchedule;

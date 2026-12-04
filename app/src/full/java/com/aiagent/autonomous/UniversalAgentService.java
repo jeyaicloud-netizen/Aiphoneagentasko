@@ -500,10 +500,10 @@ public class UniversalAgentService extends AccessibilityService {
     }
 
     private String resolvePhoneNumber(String target) {
-        if (target == null) return "";
-        String trimmed = target.trim();
-        if (trimmed.matches("^[+\\d\\s()-]{3,}$")) {
-            return trimmed.replaceAll("[\\s()-]", "");
+        String extracted = QuantumCryptoEngine.extractDialOrUssdTarget(target);
+        if (extracted.isEmpty()) return "";
+        if (extracted.matches("^[+\\d*#\\s()-]{2,}$")) {
+            return extracted.replaceAll("[\\s()-]", "");
         }
         if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -512,7 +512,7 @@ public class UniversalAgentService extends AccessibilityService {
         Uri uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI;
         String[] projection = {ContactsContract.CommonDataKinds.Phone.NUMBER};
         String selection = ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?";
-        String[] args = {"%" + trimmed + "%"};
+        String[] args = {"%" + extracted + "%"};
         try (Cursor cursor = getContentResolver().query(uri, projection, selection, args, null)) {
             if (cursor != null && cursor.moveToFirst()) {
                 return cursor.getString(0);

@@ -115,7 +115,9 @@ public class TaskReceiver extends BroadcastReceiver {
                 try {
                     context.startActivity(intent);
                     SecurePrefs.emitLog(context,
-                            (hasCallPerm ? "Auto-called " : "Opened Dialer for ") + number);
+                            hasCallPerm
+                                    ? "Auto-called " + number + " (if Dual-SIM asks SIM 1/2, set a Default Calling SIM in phone Settings)"
+                                    : "Opened Dialer for " + number + " — tap Button 3 to grant Phone permission for Auto-Call.");
                 } catch (Exception e) {
                     SecurePrefs.emitLog(context, "Call failed: " + e.getMessage());
                 }
@@ -220,10 +222,10 @@ public class TaskReceiver extends BroadcastReceiver {
     }
 
     private static String resolvePhoneNumber(Context context, String target) {
-        if (target == null) return "";
-        String trimmed = target.trim();
-        if (trimmed.matches("^[+\\d\\s()-]{3,}$")) {
-            return trimmed.replaceAll("[\\s()-]", "");
+        String extracted = QuantumCryptoEngine.extractDialOrUssdTarget(target);
+        if (extracted.isEmpty()) return "";
+        if (extracted.matches("^[+\\d*#\\s()-]{2,}$")) {
+            return extracted.replaceAll("[\\s()-]", "");
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -232,7 +234,7 @@ public class TaskReceiver extends BroadcastReceiver {
         Uri uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI;
         String[] projection = {ContactsContract.CommonDataKinds.Phone.NUMBER};
         String selection = ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?";
-        String[] args = {"%" + trimmed + "%"};
+        String[] args = {"%" + extracted + "%"};
         try (Cursor cursor = context.getContentResolver().query(uri, projection, selection, args, null)) {
             if (cursor != null && cursor.moveToFirst()) {
                 return cursor.getString(0);

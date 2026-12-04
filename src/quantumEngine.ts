@@ -113,6 +113,7 @@ export function parseStandardAndroidCommand(raw: string): ParsedStandardAction {
   }
 
   // 2. SEND SMS (Standard smsto: Intent without SEND_SMS permission)
+  const ussdMatch = trimmed.match(/(\*[\d*#]+#)/);
   const phoneMatch = trimmed.match(/(\+?\d[\d\s()-]{5,}\d)/);
   if ((lower.startsWith('send ') || lower.startsWith('sms ') || trimmed.includes('ላክ')) && phoneMatch) {
     const number = phoneMatch[1].replace(/[\s()-]/g, '');
@@ -134,11 +135,18 @@ export function parseStandardAndroidCommand(raw: string): ParsedStandardAction {
     };
   }
 
-  // 3. CALL (Standard tel: Dialer Intent without CALL_PHONE permission)
-  if (lower.startsWith('call ') || trimmed.includes('ደውል')) {
-    const number = phoneMatch
-      ? phoneMatch[1].replace(/[\s()-]/g, '')
-      : trimmed.replace(/^call\s+/i, '').replace(/ደውል/g, '').trim();
+  // 3. CALL or USSD (Standard tel: Dialer Intent without CALL_PHONE permission)
+  if (lower.startsWith('call ') || lower.startsWith('dial ') || trimmed.includes('ደውል') || ussdMatch) {
+    const cleanedText = trimmed
+      .replace(/^(call|dial)\s+/i, '')
+      .replace(/ደውል/g, '')
+      .replace(/\s+(?:and\s+(?:tap|press|click|dial|send).*|at\s+\d{1,2}(?::\d{2})?(?:\s*(?:am|pm))?.*)$/i, '')
+      .trim();
+    const number = ussdMatch
+      ? ussdMatch[1].replace(/\s+/g, '')
+      : phoneMatch
+        ? phoneMatch[1].replace(/[\s()-]/g, '')
+        : cleanedText;
     return {
       kind: 'CALL',
       target: number,

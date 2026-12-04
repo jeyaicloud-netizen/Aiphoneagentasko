@@ -16,7 +16,10 @@ import java.util.regex.Pattern;
  */
 public final class QuantumCryptoEngine {
 
+    private static final Pattern USSD_PATTERN = Pattern.compile("(\\*[\\d*#]+#)");
     private static final Pattern PHONE_PATTERN = Pattern.compile("(\\+?\\d[\\d\\s()-]{5,}\\d)");
+    private static final Pattern TRAILING_PROSE_PATTERN =
+            Pattern.compile("(?i)\\s+(?:and\\s+(?:tap|press|click|dial|send).*|at\\s+\\d{1,2}(?::\\d{2})?(?:\\s*(?:am|pm))?.*)$");
     private static final Map<String, String> KNOWN_PACKAGES = new HashMap<>();
 
     static {
@@ -83,6 +86,38 @@ public final class QuantumCryptoEngine {
     }
 
     /**
+     * Extracts a clean USSD code (e.g. *704#), phone number, or contact name without
+     * sweeping trailing command prose such as "and tap dial at 1:16 pm" into tel: URIs.
+     */
+    public static String extractDialOrUssdTarget(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.trim();
+        if (cleaned.isEmpty()) return "";
+
+        Matcher ussd = USSD_PATTERN.matcher(cleaned);
+        if (ussd.find()) {
+            return ussd.group(1).replaceAll("\\s+", "");
+        }
+
+        Matcher phone = PHONE_PATTERN.matcher(cleaned);
+        if (phone.find()) {
+            return phone.group(1).replaceAll("[\\s()-]", "");
+        }
+
+        String stripped = cleaned
+                .replaceFirst("(?i)^(?:call|dial|send|sms)\\s+", "")
+                .replace("ደውል", "")
+                .replace("ላክ", "")
+                .trim();
+        stripped = TRAILING_PROSE_PATTERN.matcher(stripped).replaceAll("").trim();
+
+        if (stripped.matches("^[+\\d*#\\s()-]{2,}$")) {
+            return stripped.replaceAll("[\\s()-]", "");
+        }
+        return stripped;
+    }
+
+    /**
      * Parses direct Call / Send / Install / Open commands locally so users can trigger
      * Play-Protect-safe Intents immediately without needing Accessibility, ADB, or even waiting on AI.
      */
@@ -132,14 +167,13 @@ public final class QuantumCryptoEngine {
             }
         }
 
-        // 3. CALL
-        if (lower.startsWith("call ") || trimmed.contains("ደውል")) {
-            Matcher m = PHONE_PATTERN.matcher(trimmed);
-            String number = m.find() ? m.group(1).replaceAll("[\\s()-]", "") : trimmed.replaceFirst("(?i)^call\\s+", "").replace("ደውል", "").trim();
-            if (!number.isEmpty()) {
+        // 3. CALL or USSD (e.g. *704#, +251..., or contact name)
+        if (lower.startsWith("call ") || lower.startsWith("dial ") || trimmed.contains("ደውል") || USSD_PATTERN.matcher(trimmed).find()) {
+            String target = extractDialOrUssdTarget(trimmed);
+            if (!target.isEmpty()) {
                 plan.matched = true;
                 plan.action = "CALL";
-                plan.target = number;
+                plan.target = target;
                 plan.text = "";
                 return plan;
             }
